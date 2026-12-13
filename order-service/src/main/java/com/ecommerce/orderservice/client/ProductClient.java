@@ -34,13 +34,14 @@ public class ProductClient {
                 .baseUrl("http://product-service")
                 .build();
     }
-    public Map getProduct(Long productId) {
+    public Map getProduct(Long productId, String correlationId) {
 
         return circuitBreakerFactory
                 .create("productService")
                 .run(
                     () -> webClient.get()
                             .uri("/api/products/{id}", productId)
+                            .header("X-Correlation-ID", correlationId)
                             .retrieve()
                             .bodyToMono(Map.class)
                             .block(),
