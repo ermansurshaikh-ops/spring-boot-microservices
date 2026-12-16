@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ecommerce.orderservice.client.ProductClient;
 
 @RestController
-@RequestMapping("/api/orders")
+@RequestMapping("/api/v1/orders")
 public class OrderController {
 
     private final ProductClient productClient;
