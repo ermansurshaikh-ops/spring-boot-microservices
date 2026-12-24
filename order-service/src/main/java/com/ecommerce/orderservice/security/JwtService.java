@@ -17,7 +17,7 @@ public class JwtService {
     private final SecretKey signingKey =
             Keys.hmacShaKeyFor(secret.getBytes());
 
-    private final long expiration = 1000 * 60 * 60;
+ 
 
     public String generateAccessToken(String username, String role) {
 
@@ -31,15 +31,7 @@ public class JwtService {
                 .compact();
     }
     
-    public String generateRefreshToken(String username) {
-
-        return Jwts.builder()
-                .subject(username)
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000))
-                .signWith(signingKey)
-                .compact();
-    }
+   
     
     public String extractUsername(String token) {
         return Jwts.parser()
