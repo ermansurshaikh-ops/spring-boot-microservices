@@ -1,47 +1,56 @@
 package com.ecommerce.paymentservice.model;
 
-import com.ecommerce.paymentservice.enums.PaymentStatus;
 import java.math.BigDecimal;
 
+import com.ecommerce.paymentservice.enums.PaymentStatus;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "payments")
 public class Payment {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     private Long orderId;
+
+    @Column(precision = 12, scale = 2)
     private BigDecimal amount;
+
+    @Enumerated(EnumType.STRING)
     private PaymentStatus status;
 
-   
     public Long getId() {
-		return id;
-	}
-    
+        return id;
+    }
+
     public void setId(Long id) {
-		this.id = id;
-	}
-    
-	public Long getOrderId() {
-		return orderId;
-	}
+        this.id = id;
+    }
 
-	public void setOrderId(Long orderId) {
-		this.orderId = orderId;
-	}
+    public Long getOrderId() {
+        return orderId;
+    }
 
-	public BigDecimal getAmount() {
-		return amount;
-	}
+    public void setOrderId(Long orderId) {
+        this.orderId = orderId;
+    }
 
-	public void setAmount(BigDecimal amount) {
-		this.amount = amount;
-	}
+    public BigDecimal getAmount() {
+        return amount;
+    }
 
-	public PaymentStatus getStatus() {
-		return status;
-	}
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
 
-	public void setStatus(PaymentStatus status) {
-		this.status = status;
-	}
-	
-    
+    public PaymentStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(PaymentStatus status) {
+        this.status = status;
+    }
 }

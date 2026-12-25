@@ -96,4 +96,19 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
+    
+    @ExceptionHandler(PaymentServiceUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handlePaymentServiceUnavailable(
+            PaymentServiceUnavailableException ex) {
+
+        Map<String, Object> response = Map.of(
+                "error", "Payment Service Unavailable",
+                "message", ex.getMessage(),
+                "status", 503
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(response);
+    }
 }

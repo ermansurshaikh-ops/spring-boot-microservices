@@ -1,30 +1,44 @@
 package com.ecommerce.paymentservice.service;
 
+import java.math.BigDecimal;
+
+import org.springframework.stereotype.Service;
+
 import com.ecommerce.paymentservice.dto.PaymentRequest;
 import com.ecommerce.paymentservice.dto.PaymentResponse;
 import com.ecommerce.paymentservice.enums.PaymentStatus;
 import com.ecommerce.paymentservice.model.Payment;
-import org.springframework.stereotype.Service;
+import com.ecommerce.paymentservice.repository.PaymentRepository;
 
 @Service
 public class PaymentServiceImpl implements PaymentService {
+
+    private final PaymentRepository paymentRepository;
+
+    public PaymentServiceImpl(PaymentRepository paymentRepository) {
+        this.paymentRepository = paymentRepository;
+    }
 
     @Override
     public PaymentResponse processPayment(PaymentRequest request) {
 
         Payment payment = new Payment();
-
-        payment.setId(1L);
         payment.setOrderId(request.getOrderId());
         payment.setAmount(request.getAmount());
-        payment.setStatus(PaymentStatus.SUCCESS);
+
+        if (request.getAmount().compareTo(new BigDecimal("100000")) > 0) {
+            payment.setStatus(PaymentStatus.FAILED);
+        } else {
+            payment.setStatus(PaymentStatus.SUCCESS);
+        }
+
+        Payment savedPayment = paymentRepository.save(payment);
 
         PaymentResponse response = new PaymentResponse();
-
-        response.setPaymentId(payment.getId());
-        response.setOrderId(payment.getOrderId());
-        response.setAmount(payment.getAmount());
-        response.setStatus(payment.getStatus());
+        response.setPaymentId(savedPayment.getId());
+        response.setOrderId(savedPayment.getOrderId());
+        response.setAmount(savedPayment.getAmount());
+        response.setStatus(savedPayment.getStatus());
 
         return response;
     }
