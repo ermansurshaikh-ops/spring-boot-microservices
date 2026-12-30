@@ -20,8 +20,11 @@ public class PaymentController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentResponse processPayment(
-            @Valid @RequestBody PaymentRequest request) {
+            @Valid @RequestBody PaymentRequest request,
+            @RequestHeader("X-Correlation-ID") String correlationId) {
 
-        return paymentService.processPayment(request);
+        System.out.println("Payment Service | Correlation ID: " + correlationId);
+
+        return paymentService.processPayment(request, correlationId);
     }
 }

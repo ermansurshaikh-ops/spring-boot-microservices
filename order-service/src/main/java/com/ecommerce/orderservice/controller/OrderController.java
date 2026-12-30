@@ -26,24 +26,31 @@ public class OrderController {
 
 	public OrderController(OrderService orderService) {
 	    this.orderService = orderService;
+	    
 	}
 
+
+@PostMapping
+public Map<String, Object> createOrder(
+        @Valid @RequestBody OrderRequest request,
+        @RequestHeader("X-Correlation-ID") String correlationId,
+        @RequestHeader("Idempotency-Key") String idempotencyKey) {
+
+    System.out.println("Creating Order | Correlation ID: " + correlationId);
+
+    return orderService.createOrder(request, correlationId, idempotencyKey);
+}
+
+	
+	
 	@GetMapping("/{id}")
-	public Order getOrder(@PathVariable Long id,
+	public Order getOrder(
+	        @PathVariable Long id,
 	        @RequestHeader("X-Correlation-ID") String correlationId) {
 
 	    System.out.println("Order Service | Correlation ID: " + correlationId);
 
-	    return orderService.getOrderById(id);
-	}
-
-	@PostMapping
-	public Map<String, Object> createOrder(@Valid @RequestBody OrderRequest request,
-			@RequestHeader("X-Correlation-ID") String correlationId) {
-
-		System.out.println("Creating Order | Correlation ID: " + correlationId);
-
-		return orderService.createOrder(request, correlationId);
+	    return orderService.getOrderById(id, correlationId);
 	}
 
 	@GetMapping("/admin")

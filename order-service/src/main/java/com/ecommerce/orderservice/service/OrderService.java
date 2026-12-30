@@ -23,75 +23,140 @@ public class OrderService {
     private final ProductClient productClient;
     private final PaymentFeignClient paymentFeignClient;
     private final OrderRepository orderRepository;
+    private final IdempotencyService idempotencyService;
+    private final RequestFingerprint requestFingerprint;
 
     public OrderService(
             ProductClient productClient,
             PaymentFeignClient paymentFeignClient,
-            OrderRepository orderRepository) {
+            OrderRepository orderRepository,
+			IdempotencyService idempotencyService,
+						RequestFingerprint requestFingerprint) {
         this.productClient = productClient;
         this.paymentFeignClient = paymentFeignClient;
         this.orderRepository = orderRepository;
+        this.idempotencyService = idempotencyService;
+		this.requestFingerprint = new RequestFingerprint();
     }
 
-    public Map<String, Object> createOrder(
-            OrderRequest request, String correlationId) {
 
-        Map product = productClient.getProduct(
-                request.getProductId(), correlationId);
+public Map<String, Object> createOrder(
+        OrderRequest request,
+        String correlationId,
+        String idempotencyKey) {
 
-        BigDecimal unitPrice =
-                new BigDecimal(product.get("price").toString());
+    String redisKey = "idempotency:order:" + idempotencyKey;
 
-        BigDecimal totalAmount = unitPrice.multiply(
-                BigDecimal.valueOf(request.getQuantity()));
+    String fingerprint = requestFingerprint.generate(
+            request.getProductId(),
+            request.getQuantity()
+    );
 
-        // Save order first to generate its database ID
-        Order order = new Order();
-        order.setProductId(request.getProductId());
-        order.setQuantity(request.getQuantity());
-        order.setTotalAmount(totalAmount);
-        order.setStatus("PENDING");
+    // Check whether this request was already processed
+    Map<String, Object> cachedResponse =
+            checkIdempotency(redisKey, fingerprint);
 
-        Order savedOrder = orderRepository.save(order);
+    if (cachedResponse != null) {
+        return cachedResponse;
+    }
 
-        // Use generated order ID for payment
-        PaymentResponse payment;
+    // Fetch product details
+    Map product;
 
-        try {
-            payment = paymentFeignClient.processPayment(
-                    new PaymentRequest(savedOrder.getId(), totalAmount));
+    try {
+        product = productClient.getProduct(
+                request.getProductId(),
+                correlationId
+        );
+    } catch (RuntimeException ex) {
+        idempotencyService.removeKey(redisKey);
+        throw ex;
+    }
 
-        } catch (FeignException  ex) {
+    BigDecimal unitPrice =
+            new BigDecimal(product.get("price").toString());
 
-            savedOrder.setStatus("PAYMENT_PENDING");
-            orderRepository.save(savedOrder);
+    BigDecimal totalAmount = unitPrice.multiply(
+            BigDecimal.valueOf(request.getQuantity())
+    );
 
-            throw new PaymentServiceUnavailableException(
-                    "Payment Service is currently unavailable. Order ID: "
-                            + savedOrder.getId());
-        }
+    // Save order first to generate its database ID
+    Order order = new Order();
+    order.setProductId(request.getProductId());
+    order.setQuantity(request.getQuantity());
+    order.setTotalAmount(totalAmount);
+    order.setStatus("PENDING");
 
-        String orderStatus = payment.status().equals("SUCCESS")
-                ? "CREATED"
-                : "PAYMENT_FAILED";
+    Order savedOrder = orderRepository.save(order);
 
-        savedOrder.setStatus(orderStatus);
+    // Process payment using generated order ID
+    PaymentResponse payment;
+
+    try {
+        payment = paymentFeignClient.processPayment(
+                new PaymentRequest(savedOrder.getId(), totalAmount),
+                correlationId
+        );
+
+    } catch (FeignException ex) {
+
+        // Payment Service communication/error handling
+        savedOrder.setStatus("PAYMENT_PENDING");
         orderRepository.save(savedOrder);
 
-        return Map.of(
+        Map<String, Object> pendingResponse = Map.of(
                 "orderId", savedOrder.getId(),
                 "productId", savedOrder.getProductId(),
                 "quantity", savedOrder.getQuantity(),
                 "totalAmount", savedOrder.getTotalAmount(),
                 "status", savedOrder.getStatus(),
-                "product", product,
-                "payment", payment
+                "payment", "PENDING"
         );
-        
+
+        idempotencyService.saveResponse(
+                redisKey,
+                fingerprint,
+                pendingResponse
+        );
+
+        throw new PaymentServiceUnavailableException(
+                "Payment Service is currently unavailable. Order ID: "
+                        + savedOrder.getId()
+        );
     }
+
+    // Update order based on payment result
+    String orderStatus = payment.status().equals("SUCCESS")
+            ? "CREATED"
+            : "PAYMENT_FAILED";
+
+    savedOrder.setStatus(orderStatus);
+    orderRepository.save(savedOrder);
+
+    // Prepare final response
+    Map<String, Object> response = Map.of(
+            "orderId", savedOrder.getId(),
+            "productId", savedOrder.getProductId(),
+            "quantity", savedOrder.getQuantity(),
+            "totalAmount", savedOrder.getTotalAmount(),
+            "status", savedOrder.getStatus(),
+            "product", product,
+            "payment", payment
+    );
+
+    // Cache completed response for idempotency
+    idempotencyService.saveResponse(
+            redisKey,
+            fingerprint,
+            response
+    );
+
+    return response;
+}
+
     
     
-    public Order getOrderById(Long orderId) {
+    public Order getOrderById(Long orderId, String correlationId) {
         return orderRepository.findById(orderId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
@@ -113,7 +178,7 @@ public class OrderService {
 
         try {
             payment = paymentFeignClient.processPayment(
-                    new PaymentRequest(order.getId(), order.getTotalAmount()));
+                    new PaymentRequest(order.getId(), order.getTotalAmount()), null);
 
         } catch (FeignException ex) {
             throw new PaymentServiceUnavailableException(
@@ -133,4 +198,40 @@ public class OrderService {
                 "payment", payment
         );
     }
+    
+
+@SuppressWarnings("unchecked")
+private Map<String, Object> checkIdempotency(
+        String redisKey,
+        String fingerprint) {
+
+    IdempotencyRecord existingRecord =
+            idempotencyService.getRecord(redisKey);
+
+    if (existingRecord != null) {
+
+        if (!existingRecord.getRequestFingerprint().equals(fingerprint)) {
+            throw new IllegalArgumentException(
+                    "Idempotency key reused with a different request");
+        }
+
+        if ("COMPLETED".equals(existingRecord.getStatus())) {
+            return (Map<String, Object>) existingRecord.getResponse();
+        }
+
+        throw new IllegalStateException(
+                "Request is already being processed");
+    }
+
+    boolean reserved = idempotencyService.markInProgress(
+            redisKey, fingerprint);
+
+    if (!reserved) {
+        throw new IllegalStateException(
+                "Request is already being processed");
+    }
+
+    return null;
+}
+
 }

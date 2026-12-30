@@ -32,4 +32,17 @@ public class GlobalExceptionHandler {
                         "status", 400
                 ));
     }
+    
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(
+            IllegalArgumentException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of(
+                        "error", "Conflict",
+                        "message", ex.getMessage(),
+                        "status", 409
+                ));
+    }
 }

@@ -65,9 +65,15 @@ public class ProductClient {
                 );
     }
 
-    public Map productFallback(Long productId, Throwable exception) {
+    public Map<String, Object> productFallback(
+            Long productId, Throwable exception) {
 
-        log.error("Product Service call failed: {}", exception.getMessage());
+        log.error("Product Service call failed: {}",
+                exception.getMessage());
+
+        if (exception instanceof feign.FeignException.NotFound) {
+            throw (feign.FeignException.NotFound) exception;
+        }
 
         return Map.of(
                 "id", productId,

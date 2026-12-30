@@ -7,13 +7,23 @@ import com.ecommerce.paymentservice.enums.PaymentStatus;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "payments")
+@Table(
+	    name = "payments",
+	    uniqueConstraints = {
+	        @UniqueConstraint(
+	            name = "uk_payment_order_id",
+	            columnNames = "order_id"
+	        )
+	    }
+	)
 public class Payment {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    
     private Long id;
 
+    @Column(name = "order_id", nullable = false, unique = true)
     private Long orderId;
 
     @Column(precision = 12, scale = 2)
